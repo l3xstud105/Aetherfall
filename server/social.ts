@@ -503,10 +503,13 @@ export class SocialManager {
       charA.inventory[item] = (charA.inventory[item] || 0) + count;
     }
 
-    // Persist to Database
-    this.db.saveCharacter(charA);
-    this.db.saveCharacter(charB);
-    this.db.logTrade(charA.id, charB.id, session.offerA.items, session.offerB.items, session.offerA.gold, session.offerB.gold);
+    // Persist atomically: both character writes + the audit log commit together.
+    // A crash between them can no longer leave one party paid and the other unpaid.
+    this.db.transaction(() => {
+      this.db.saveCharacter(charA);
+      this.db.saveCharacter(charB);
+      this.db.logTrade(charA.id, charB.id, session.offerA.items, session.offerB.items, session.offerA.gold, session.offerB.gold);
+    });
 
     // Complete session
     session.state = 'completed';

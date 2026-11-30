@@ -157,6 +157,20 @@ export class DB {
     this.initSchema();
   }
 
+  // Run a function inside an atomic SQL transaction. All-or-nothing: any throw rolls
+  // back every statement so gold/items can never be duplicated or lost mid-operation.
+  transaction<T>(fn: () => T): T {
+    this.db.exec('BEGIN IMMEDIATE');
+    try {
+      const result = fn();
+      this.db.exec('COMMIT');
+      return result;
+    } catch (e) {
+      try { this.db.exec('ROLLBACK'); } catch { /* already rolled back */ }
+      throw e;
+    }
+  }
+
   private initSchema() {
     this.db.exec(`
       CREATE TABLE IF NOT EXISTS accounts (
@@ -599,6 +613,10 @@ export class DB {
   }
 
   buyMarketListing(buyerId: string, buyerName: string, listingId: string): { listing: MarketListing; buyerGold: number; sellerGold: number } {
+    // Atomic: gold movement, item grant, and status flip commit together or roll back.
+    // BEGIN IMMEDIATE takes the write lock up-front, so concurrent buyers serialize and
+    // exactly one can win the listing — no double-spend of a single listing.
+    return this.transaction(() => {
     const stmt = this.db.prepare('SELECT * FROM marketplace_listings WHERE id = ? AND status = ?');
     const row = stmt.get(listingId, 'active') as any;
     if (!row) {
@@ -650,6 +668,7 @@ export class DB {
     };
 
     return { listing, buyerGold, sellerGold };
+    });
   }
 
   cancelMarketListing(sellerId: string, listingId: string): MarketListing {
