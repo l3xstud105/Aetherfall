@@ -82,6 +82,14 @@ export function MainMenu() {
             <div className="flex gap-2 justify-end mt-1">
               <Btn onClick={() => setSub('')}>Cancel</Btn>
               <Btn className="big realm" disabled={!realmUser.trim()} onClick={enterRealm}>Connect & Enter Realm</Btn>
+              {(net.status === 'connecting' || net.status === 'error') && (
+                <div className={`flex items-center gap-2 mt-1 p-2 rounded ${net.status === 'error' ? 'card' : ''}`} style={{ fontSize: '0.85em', border: net.status === 'error' ? '1px solid rgba(210,90,80,0.5)' : undefined }}>
+                  <span className={`status-dot ${net.status === 'error' ? 'off' : 'on'}`} />
+                  <span style={{ color: net.status === 'error' ? 'var(--bad)' : 'var(--dim)' }}>
+                    {net.status === 'connecting' ? (net.error || 'Connecting to the realm…') : (net.error || 'Connection failed. You can play offline instead.')}
+                  </span>
+                </div>
+              )}
             </div>
           </div>
         </Window>

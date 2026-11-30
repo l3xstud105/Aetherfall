@@ -30,6 +30,11 @@ export class Net {
   isRealm = false;
   realmWs: WebSocket | null = null;
   realmUrl = '';
+  realmUser = '';
+  realmPass?: string;
+  reconnectAttempts = 0;
+  intentionalClose = false;
+  private reconnectTimer: any = null;
   seq = 0;
   onlineCount = 1;
 
@@ -46,6 +51,14 @@ export class Net {
   lastSend = 0;
 
   private set(st: Net['status'], err = '') { this.status = st; this.error = err; emitUI(); }
+
+  // Re-establish the realm connection after an unintentional drop, restoring the same
+  // account + character. The server is authoritative, so re-auth re-loads the saved state.
+  private tryReconnect() {
+    if (this.realmWs) return; // already reconnecting/connected
+    this.intentionalClose = false;
+    this.connectRealm(this.realmUrl, this.realmUser || undefined, this.realmPass);
+  }
 
   myInfo() {
     const p = S.p;
@@ -75,6 +88,10 @@ export class Net {
       }
     }
     this.realmUrl = targetUrl;
+    this.realmUser = username || S.p?.name || '';
+    this.realmPass = password;
+    this.reconnectAttempts = 0;
+    this.intentionalClose = false;
 
     try {
       const ws = new WebSocket(targetUrl);
@@ -100,11 +117,22 @@ export class Net {
       };
 
       ws.onclose = () => {
-        if (this.status === 'realm') {
+        const wasRealm = this.status === 'realm' || this.isRealm;
+        this.isRealm = false;
+        S.realm = false; // no longer authoritative online — offline saves re-enabled
+        this.realmWs = null;
+        // Auto-reconnect on unintentional drops so a flaky network recovers the session.
+        if (wasRealm && !this.intentionalClose && this.reconnectAttempts < 5) {
+          this.reconnectAttempts++;
+          const delay = Math.min(8000, 1000 * 2 ** (this.reconnectAttempts - 1));
+          this.set('connecting', `Connection lost — reconnecting in ${delay / 1000}s…`);
+          toast(`Connection lost. Reconnecting to the realm (attempt ${this.reconnectAttempts})…`, 'info');
+          this.reconnectTimer = setTimeout(() => this.tryReconnect(), delay);
+          return;
+        }
+        if (wasRealm) {
           toast('Disconnected from Aetherfall Global Realm. Switched to offline play.', 'error');
         }
-        this.isRealm = false;
-        this.realmWs = null;
         this.set('offline');
       };
     } catch (e: any) {
@@ -115,7 +143,15 @@ export class Net {
   private handleRealmMessage(m: any) {
     if (!m || !m.t) return;
     switch (m.t) {
+      case 'auth_err': {
+        // Authentication failed (e.g. wrong password). Surface it and stop retrying.
+        this.reconnectAttempts = 99; // prevent auto-reconnect loops on bad credentials
+        this.set('error', m.error || 'Authentication failed.');
+        toast(`Realm login failed: ${m.error || 'Authentication failed.'}`, 'error');
+        break;
+      }
       case 'auth_ok': {
+        this.reconnectAttempts = 0; // successful auth resets the retry budget
         const chars = m.characters || [];
         if (chars.length > 0) {
           this.realmWs?.send(JSON.stringify({ t: 'char_select', characterId: chars[0].id }));
@@ -382,6 +418,8 @@ export class Net {
   }
 
   leave() {
+    this.intentionalClose = true; // user-initiated — do not auto-reconnect
+    if (this.reconnectTimer) { clearTimeout(this.reconnectTimer); this.reconnectTimer = null; }
     try { this.conns.forEach((c) => { try { c.close(); } catch {} }); } catch {}
     try { this.hostConn?.close(); } catch {}
     try { this.peer?.destroy(); } catch {}
