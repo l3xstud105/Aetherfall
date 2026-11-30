@@ -210,8 +210,25 @@ async function runStage(server: AetherfallServer, numClients: number, testDurati
 
 async function main() {
   console.log('=============================================================================');
+  console.log('=============================================================================');
   console.log('  AETHERFALL 1.0.0 — SUSTAINED MMORPG SERVER CAPACITY & LOAD TEST');
-  console.log('=============================================================================\n');
+  console.log('=============================================================================');
+  console.log('  NOTE: These are SIMULATED headless WebSocket clients running inside a single');
+  console.log('  Node.js process against a loopback (127.0.0.1) server. They exercise the real');
+  console.log('  server tick, auth, spatial broadcast, and combat code, but they do NOT include');
+  console.log('  real browser rendering, real network latency/jitter, or geographically');
+  console.log('  distributed clients. Results indicate per-process server capacity, NOT a');
+  console.log('  guarantee of real-world concurrent player count.\n');
+
+  // Honest environment capture
+  const os = await import('os');
+  const env = {
+    node: process.version,
+    platform: `${os.platform()} ${os.arch()}`,
+    cpus: `${os.cpus().length}x ${os.cpus()[0]?.model || 'unknown'}`,
+    totalMemMb: Math.round(os.totalmem() / 1048576),
+  };
+  console.log(`[Env] Node ${env.node} · ${env.platform} · ${env.cpus} · ${env.totalMemMb} MB RAM\n`);
 
   // Start dedicated server on port 7799 with in-memory DB for load testing
   const server = new AetherfallServer(PORT, ':memory:');
@@ -261,7 +278,10 @@ async function main() {
   }
 
   if (passed) {
-    console.log('>>> ALL SUSTAINED LOAD TEST STAGES (2, 10, 25, 50, 100, 250 CLIENTS) PASSED RIGOROUS SLA REQUIREMENTS! <<<\n');
+    console.log('>>> ALL SUSTAINED LOAD TEST STAGES (2, 10, 25, 50, 100, 250 CLIENTS) PASSED RIGOROUS SLA REQUIREMENTS! <<<');
+    console.log('>>> HONESTY NOTE: simulated loopback clients only. This validates server-code efficiency at');
+    console.log('>>> 250 connections in one process; it is NOT proof of capacity for 250 real players over the');
+    console.log('>>> public internet. Real capacity depends on bandwidth, host CPU, and client geography. <<<\n');
     process.exit(0);
   } else {
     process.exit(1);

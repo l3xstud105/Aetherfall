@@ -722,11 +722,17 @@ export class AetherfallServer {
 // Standalone runner if executed directly
 if ((process.argv[1]?.endsWith('server.mjs') || process.argv[1]?.endsWith('server.ts')) && !process.env.TEST_MODE && !process.argv[1]?.includes('test')) {
   const port = Number(process.env.PORT) || 7777;
-  const server = new AetherfallServer(port);
+  // DB_PATH lets production point the realm database at a persistent volume; defaults to ./aetherfall_realm.db
+  const server = new AetherfallServer(port, process.env.DB_PATH || undefined);
   server.start().catch(console.error);
 
   process.on('SIGINT', async () => {
     console.log('\n[Server] Shutting down gracefully...');
+    await server.stop();
+    process.exit(0);
+  });
+  process.on('SIGTERM', async () => {
+    console.log('\n[Server] Shutting down gracefully (SIGTERM)...');
     await server.stop();
     process.exit(0);
   });
