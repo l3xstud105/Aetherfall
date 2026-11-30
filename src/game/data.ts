@@ -688,6 +688,7 @@ export const GENERIC_LINES: Record<string, string[]> = {
 };
 
 export const PRESETS: Record<string, any> = {
+  Potato: { scale: 0.5, shadows: 0, shadowSize: 0, trees: 0.08, grass: 0.05, flowers: 0.04, rocks: 0.25, npcDist: 32, animalDist: 38, vegDist: 80, particles: 0.1, fogFar: 100, tone: false, env: false, water: 0, fov: 66, birds: 0.1, moths: 0, vignette: false, treeShadows: false, antialiasHint: false, bloomGlow: 0 },
   Low: { scale: 0.6, shadows: 0, shadowSize: 0, trees: 0.18, grass: 0.12, flowers: 0.1, rocks: 0.4, npcDist: 45, animalDist: 55, vegDist: 110, particles: 0.2, fogFar: 140, tone: false, env: false, water: 0, fov: 70, birds: 0.3, moths: 0, vignette: false, treeShadows: false, antialiasHint: false, bloomGlow: 0 },
   Medium: { scale: 0.8, shadows: 1, shadowSize: 1024, trees: 0.4, grass: 0.35, flowers: 0.3, rocks: 0.6, npcDist: 70, animalDist: 80, vegDist: 170, particles: 0.5, fogFar: 220, tone: false, env: false, water: 1, fov: 72, birds: 0.6, moths: 0.2, vignette: false, treeShadows: false, bloomGlow: 0.2 },
   High: { scale: 1, shadows: 1, shadowSize: 2048, trees: 0.65, grass: 0.6, flowers: 0.6, rocks: 0.85, npcDist: 95, animalDist: 105, vegDist: 230, particles: 0.75, fogFar: 300, tone: true, env: false, water: 2, fov: 74, birds: 0.85, moths: 0.5, vignette: false, treeShadows: true, bloomGlow: 0.4 },
@@ -696,6 +697,7 @@ export const PRESETS: Record<string, any> = {
   God: { scale: 1.5, shadows: 3, shadowSize: 4096, trees: 1, grass: 1, flowers: 1, rocks: 1, npcDist: 150, animalDist: 160, vegDist: 380, particles: 1.6, fogFar: 450, tone: true, env: true, water: 3, fov: 70, birds: 1.5, moths: 1.5, vignette: true, treeShadows: true, bloomGlow: 1, letterbox: true },
 };
 export const PRESET_DESC: Record<string, string> = {
+  Potato: 'Absolute minimum: half render scale, no shadows, near-empty world. For Chromebooks and very weak hardware.',
   Low: 'Reduced render scale, no shadows, sparse vegetation. Best for weak hardware.',
   Medium: 'Balanced: soft shadow map, moderate vegetation and view distance.',
   High: 'Tone-mapped lighting, tree shadows, denser vegetation, animated water.',

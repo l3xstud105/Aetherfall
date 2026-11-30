@@ -14,7 +14,7 @@ const handlers: Record<string, Function[]> = {};
 export const bus = { on(e: string, f: Function) { (handlers[e] ||= []).push(f); return () => { handlers[e] = handlers[e].filter((x) => x !== f); }; }, emit(e: string, ...a: any[]) { (handlers[e] || []).forEach((f) => f(...a)); } };
 
 export const defaultSettings = () => ({
-  preset: 'Cinematic', custom: {} as Record<string, any>, uiScale: 1, contrast: false, subtitles: true, textSize: 1, sens: 1, invertY: false, deadzone: 0.15, vibration: true, glyphs: 'auto', keys: { ...DEFAULT_KEYS } as Record<string, string>, fovAdd: 0, autosave: true, tutorial: true, showFps: false, reduceMotion: false,
+  preset: 'Cinematic', custom: {} as Record<string, any>, uiScale: 1, contrast: false, subtitles: true, textSize: 1, sens: 1, invertY: false, deadzone: 0.15, vibration: true, glyphs: 'auto', keys: { ...DEFAULT_KEYS } as Record<string, string>, fovAdd: 0, autosave: true, tutorial: true, showFps: false, reduceMotion: false, adaptiveRes: true,
 });
 export const S: any = {
   screen: 'menu', creatorMode: 'new', p: null, rep: {}, quests: {}, flags: {}, comp: {}, houses: {}, farm: {}, world: { time: 9, day: 1, weather: 'clear', clock: 0 }, discovered: {}, lore: {}, settings: defaultSettings(),

@@ -423,7 +423,28 @@ api.getNpcs = () => G.npcs;
 function loop(now: number) {
   if (!running) return; raf = requestAnimationFrame(loop); let dt = Math.max(0, Math.min(0.05, (now - lastT) / 1000)); lastT = now; if (!G.renderer) return; G.dt = dt;
   readPad(dt); const paused = S.ui.pause && net.status === 'offline'; if (!paused) { G.t += dt; update(dt); } else { G.camera.updateMatrixWorld(); }
-  S.hud.fps = Math.round(S.hud.fps * 0.95 + (1 / Math.max(dt, 0.001)) * 0.05); G.renderer.render(G.scene, G.camera);
+  S.hud.fps = Math.round(S.hud.fps * 0.95 + (1 / Math.max(dt, 0.001)) * 0.05);
+  adaptQuality(dt);
+  G.renderer.render(G.scene, G.camera);
+}
+// Adaptive resolution: if sustained FPS drops below target, temporarily lower render
+// scale to recover frame pacing; restore toward the preset when headroom returns.
+// Never touches the saved preset — purely a runtime safeguard for weak hardware.
+let adaptAcc = 0, adaptScale = 1, adaptDir = 0;
+function adaptQuality(dt: number) {
+  if (!S.settings.adaptiveRes) return;
+  adaptAcc += dt;
+  if (adaptAcc < 2) return; // evaluate every 2s for stability
+  adaptAcc = 0;
+  const base = cfg().scale || 1;
+  const fps = S.hud.fps;
+  if (fps > 0 && fps < 42 && adaptScale > 0.55) { adaptDir = -1; adaptScale = Math.max(0.55, adaptScale - 0.1); applyAdaptedScale(base); }
+  else if (fps > 56 && adaptScale < 1) { adaptDir = 1; adaptScale = Math.min(1, adaptScale + 0.05); applyAdaptedScale(base); }
+}
+function applyAdaptedScale(base: number) {
+  if (!G.renderer) return;
+  const targetRatio = Math.min(window.devicePixelRatio || 1, 2) * base * adaptScale;
+  G.renderer.setPixelRatio(Math.max(0.4, targetRatio));
 }
 function update(dt: number) {
   const P = G.player, W = S.world; W.clock += dt; setWind(G.t);

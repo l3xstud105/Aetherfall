@@ -7,7 +7,13 @@ import * as st from '../src/game/store';
 let pass = 0, fail = 0; const ok = (c: any, m: string) => { if (c) pass++; else { fail++; console.log('FAIL:', m); } };
 // --- data integrity
 CLASSES.forEach((c) => { Object.values(c.equip).forEach((i: any) => ok(ITEMS[i], `class ${c.id} equip ${i}`)); c.abilities.forEach((a: string) => ok(ABILITIES[a], `class ${c.id} ability ${a}`)); });
-ok(CLASSES.length === 10, '10 classes'); ok(Object.keys(PRESETS).join() === 'Low,Medium,High,Ultra,Cinematic,God', 'six presets');
+ok(CLASSES.length === 10, '10 classes'); ok(Object.keys(PRESETS).join() === 'Potato,Low,Medium,High,Ultra,Cinematic,God', 'seven presets (incl. Chromebook Potato)');
+// Verify presets genuinely change rendering cost: monotonic scale/shadows/view-distance ordering
+const _ord = ['Potato', 'Low', 'Medium', 'High', 'Ultra', 'God'];
+ok(_ord.every((k, i) => i === 0 || PRESETS[k].scale >= PRESETS[_ord[i - 1]].scale), 'render scale increases with preset tier');
+ok(_ord.every((k, i) => i === 0 || PRESETS[k].fogFar >= PRESETS[_ord[i - 1]].fogFar), 'view distance (fogFar) increases with preset tier');
+ok(_ord.every((k, i) => i === 0 || PRESETS[k].vegDist >= PRESETS[_ord[i - 1]].vegDist), 'vegetation distance increases with preset tier');
+ok(PRESETS.Potato.scale < PRESETS.Low.scale && PRESETS.Potato.shadows === 0 && PRESETS.God.shadows === 3, 'Potato is cheapest, God is most expensive');
 RECIPES.forEach((r) => { Object.keys(r.in).concat(Object.keys(r.out)).forEach((i) => ok(ITEMS[i], 'recipe item ' + i)); });
 Object.entries(SHOPS).forEach(([k, s]: any) => s.stock.forEach((i: string) => ok(ITEMS[i], `shop ${k} item ${i}`)));
 Object.values(ENEMIES).forEach((e: any) => e.loot.forEach(([i]: any) => ok(ITEMS[i], 'enemy loot ' + i))); Object.values(ENEMIES).forEach((e: any) => e.kind === 'beast' && ok(ANIMALS[e.animal], 'beast animal ' + e.animal));
