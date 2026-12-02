@@ -35,15 +35,17 @@ WebSocket `auth` → `auth_ok` round-trip succeeded against the production bundl
 
 | Provider | Fits? | Why / limits (sourced) |
 |---|---|---|
-| **Fly.io** | ✅ Best free fit | Persistent volumes (up to 3–5 GB), always-on Machines, real VMs, WebSockets. Free plan: $1 credit (no card, expires 7 days), then **$5/month usage with a card**; ≤3 shared-cpu Machines, volumes ≤5 GB. No dedicated IPv4 on free. Use `fly deploy --ha=false` (1 Machine). [docs.fly.io/about/free-plan] |
-| **Hetzner / DigitalOcean VPS** | ✅ Cheapest reliable | ~$5–14/mo always-on VM with real disk — run the Docker compose stack directly. Most predictable for a persistent realm. (paid) |
+| **Fly.io** | ✅ Recommended | Persistent volumes ($0.15/GB/mo), always-on Machines, WebSockets. **Verified pricing** (fly.io/docs/about/pricing, Nov 2026): smallest always-on `shared-cpu-1x` 256 MB Machine = **$2.19/mo**; 512 MB = $3.69/mo; 1 GB = $6.70/mo. Personal-org Free plan = **$5 of usage credit/month** (card on file), so a 256 MB realm with a small volume can run **within the free credit**. Use `fly deploy --ha=false` (1 Machine). First 10 GB volume snapshots free/mo. |
+| **Hetzner / DigitalOcean VPS** | ✅ Simple alternative | ~$5–14/mo always-on VM with real disk — run the Docker compose stack directly. Most predictable; you manage the OS. (paid; approximate, unverified) |
 | **Render free web service** | ❌ Not for a persistent realm | Free web services **spin down after ~15 min idle**, and the **ephemeral filesystem loses SQLite data on every redeploy/restart/spin-down**; free tier **cannot attach a persistent disk**. Fine for a demo, **not** a durable realm. [render.com/docs/free] |
-| **Render paid** | ✅ | ~$8/mo web service **with a persistent disk** keeps SQLite durable. |
+| **Render paid** | ✅ | ~$8/mo web service **with a persistent disk** keeps SQLite durable. (approximate) |
 | **Railway** | ⚠️ Limited | 30-day trial ($5 credit, no card); after trial ~$1/month credit — too little for always-on. |
 | **Cloudflare Workers/Pages** | ❌ for this server | Serverless invocation model (per-request CPU ms) does not run a stateful 20 Hz game loop or hold a SQLite file as designed. (Also: a "Workers Builds" check for this repo is configured on the CF dashboard and currently failing — see §Security/PR notes.) |
 
 > Plan limits and pricing change — **verify the current terms on the provider's site before
-> deploying.** Sources: Fly.io free-plan docs and Render free-tier docs (read Nov 2026).
+> deploying.** Sources: Fly.io pricing docs (fly.io/docs/about/pricing) and Render free-tier
+> docs, read Nov 2026. Fly.io Machine/volume figures are quoted directly; VPS and Render paid
+> figures are approximate and unverified at time of writing.
 
 ## Build
 
@@ -61,6 +63,9 @@ export DB_PATH=/var/data/aetherfall/aetherfall_realm.db
 export PORT=7777
 # Optional: restrict browser WS connections to your domain (comma-separated origins).
 export ALLOWED_ORIGINS=https://play.example.com
+# Set when running behind a reverse proxy (Caddy/Nginx) so per-IP rate limiting sees the
+# real client IP from X-Forwarded-For instead of the proxy's address.
+export TRUST_PROXY=1
 
 node server/server.mjs   # serves website + /health + /ws on 0.0.0.0:7777
 ```
