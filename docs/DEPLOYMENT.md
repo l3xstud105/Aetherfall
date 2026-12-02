@@ -55,7 +55,9 @@ NODE_ENV=production
 PORT=7777
 DB_PATH=/var/data/aetherfall/aetherfall_realm.db
 HOST=0.0.0.0
-ALLOWED_ORIGIN=https://play.aetherfall.com
+# Comma-separated list of allowed browser origins for the WebSocket realm.
+# Only browsers send Origin; same-origin and non-browser clients are unaffected.
+ALLOWED_ORIGINS=https://play.aetherfall.com
 LOG_LEVEL=info
 ```
 

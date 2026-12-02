@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build && python3 scripts/build_exe.py",
+    "build:web": "vite build",
     "preview": "vite preview",
     "server": "npm run server:build && node server/server.mjs",
     "server:build": "npx esbuild server/server.ts --bundle --platform=node --format=esm --packages=external --outfile=server/server.mjs",

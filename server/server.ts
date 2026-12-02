@@ -42,6 +42,7 @@ export class AetherfallServer {
   market: MarketplaceManager;
   wss: WebSocketServer | null = null;
   server: http.Server | null = null;
+  private allowedOrigins: string[] = [];
 
   private tickInterval: NodeJS.Timeout | null = null;
   private netSyncInterval: NodeJS.Timeout | null = null;
@@ -120,7 +121,13 @@ export class AetherfallServer {
       });
 
       this.wss = new WebSocketServer({ server: this.server });
-      this.wss.on('connection', (ws: WebSocket) => this.handleConnection(ws));
+      // Optional WebSocket origin validation. Browsers send Origin on WS handshakes; when
+      // ALLOWED_ORIGINS is set, reject cross-origin connections to stop other sites from
+      // driving the realm with a user's browser. Fail-open when unset (same-origin
+      // deployments and non-browser clients legitimately omit Origin).
+      this.allowedOrigins = (process.env.ALLOWED_ORIGINS || '')
+        .split(',').map((s) => s.trim()).filter(Boolean);
+      this.wss.on('connection', (ws: WebSocket, req: http.IncomingMessage) => this.handleConnection(ws, req));
 
       // 20Hz World Simulation Loop (50ms)
       this.tickInterval = setInterval(() => {
@@ -156,11 +163,32 @@ export class AetherfallServer {
     });
   }
 
-  private handleConnection(ws: WebSocket) {
+  private handleConnection(ws: WebSocket, req?: http.IncomingMessage) {
+    // Enforce origin allowlist when configured (browser clients only).
+    if (this.allowedOrigins.length > 0 && req) {
+      const origin = String(req.headers.origin || '');
+      if (origin && !this.allowedOrigins.includes(origin)) {
+        try { ws.close(1008, 'Origin not allowed'); } catch {}
+        return;
+      }
+    }
     let sessionPlayer: ServerPlayer | null = null;
     let currentAccountId: string | null = null;
+    // Per-connection resource guards: reject oversized payloads and message floods
+    // before they can consume CPU parsing or exhaust memory (DoS hardening).
+    let msgWindowStart = Date.now();
+    let msgCount = 0;
+    let authAttempts = 0;
+    const MAX_MSG_BYTES = 16 * 1024; // 16 KB — the largest legit packet is far smaller
+    const MAX_MSG_PER_SEC = 60;      // generous; normal play sends a few per second
+    const MAX_AUTH_ATTEMPTS = 8;     // per connection, then the socket is dropped
 
     ws.on('message', (data: Buffer | string) => {
+      const len = (data as Buffer).length ?? (data as string).length;
+      if (len > MAX_MSG_BYTES) { try { ws.close(1009, 'Message too large'); } catch {} return; }
+      const nowMs = Date.now();
+      if (nowMs - msgWindowStart >= 1000) { msgWindowStart = nowMs; msgCount = 0; }
+      if (++msgCount > MAX_MSG_PER_SEC) { try { ws.close(1008, 'Rate limit exceeded'); } catch {} return; }
       try {
         const msg = JSON.parse(data.toString());
         if (!msg || !msg.t) return;
@@ -170,6 +198,7 @@ export class AetherfallServer {
           case 'auth': {
             const username = String(msg.username || 'Hero').trim();
             const password = msg.password ? String(msg.password) : undefined;
+            if (++authAttempts > MAX_AUTH_ATTEMPTS) { try { ws.close(1008, 'Too many auth attempts'); } catch {} return; }
             try {
               const acc = this.db.authenticate(username, password);
               currentAccountId = acc.id;
@@ -178,6 +207,7 @@ export class AetherfallServer {
                 const defaultChar = this.db.createCharacter(acc.id, username, 'warrior', {});
                 chars = [defaultChar];
               }
+              // Never echo the session token or any credential in logs.
               ws.send(JSON.stringify({
                 t: 'auth_ok',
                 accountId: acc.id,
@@ -186,7 +216,9 @@ export class AetherfallServer {
                 characters: chars
               }));
             } catch (err: any) {
-              ws.send(JSON.stringify({ t: 'auth_err', error: err.message }));
+              // Generic message to the client; do not leak whether the account exists
+              // or why authentication failed beyond a credential mismatch.
+              ws.send(JSON.stringify({ t: 'auth_err', error: err.message === 'Invalid credentials' ? 'Invalid credentials' : 'Authentication failed' }));
             }
             break;
           }
