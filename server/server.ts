@@ -43,6 +43,12 @@ export class AetherfallServer {
   wss: WebSocketServer | null = null;
   server: http.Server | null = null;
   private allowedOrigins: string[] = [];
+  // Cross-connection auth rate limiting, keyed by client IP. Prevents an attacker from
+  // opening many sockets to bypass the per-connection auth-attempt cap and brute-force
+  // passwords. Windowed counter; generous enough for several real users behind one NAT.
+  private authAttemptsByIp = new Map<string, { count: number; windowStart: number }>();
+  private readonly AUTH_IP_WINDOW_MS = 60_000;   // 1 minute window
+  private readonly AUTH_IP_MAX = 30;             // max auth attempts per IP per window
 
   private tickInterval: NodeJS.Timeout | null = null;
   private netSyncInterval: NodeJS.Timeout | null = null;
@@ -163,6 +169,33 @@ export class AetherfallServer {
     });
   }
 
+  // Resolve the client IP, honoring X-Forwarded-For only when TRUST_PROXY=1 (set when
+  // running behind a TLS-terminating reverse proxy that sets the header).
+  private getClientIp(req?: http.IncomingMessage): string {
+    if (!req) return 'unknown';
+    if (process.env.TRUST_PROXY === '1') {
+      const xff = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
+      if (xff) return xff;
+    }
+    return req.socket?.remoteAddress || 'unknown';
+  }
+
+  // Returns true if this IP has exceeded the cross-connection auth budget.
+  private isAuthRateLimited(ip: string): boolean {
+    const now = Date.now();
+    let e = this.authAttemptsByIp.get(ip);
+    if (!e || now - e.windowStart >= this.AUTH_IP_WINDOW_MS) {
+      e = { count: 0, windowStart: now };
+      this.authAttemptsByIp.set(ip, e);
+    }
+    e.count++;
+    // Periodic cleanup so the map doesn't grow unbounded.
+    if (this.authAttemptsByIp.size > 10000) {
+      for (const [k, v] of this.authAttemptsByIp) if (now - v.windowStart >= this.AUTH_IP_WINDOW_MS) this.authAttemptsByIp.delete(k);
+    }
+    return e.count > this.AUTH_IP_MAX;
+  }
+
   private handleConnection(ws: WebSocket, req?: http.IncomingMessage) {
     // Enforce origin allowlist when configured (browser clients only).
     if (this.allowedOrigins.length > 0 && req) {
@@ -172,6 +205,9 @@ export class AetherfallServer {
         return;
       }
     }
+    // Client IP for cross-connection auth rate limiting. Behind a reverse proxy, set
+    // TRUST_PROXY=1 and have the proxy pass X-Forwarded-For.
+    const clientIp = this.getClientIp(req);
     let sessionPlayer: ServerPlayer | null = null;
     let currentAccountId: string | null = null;
     // Per-connection resource guards: reject oversized payloads and message floods
@@ -199,6 +235,8 @@ export class AetherfallServer {
             const username = String(msg.username || 'Hero').trim();
             const password = msg.password ? String(msg.password) : undefined;
             if (++authAttempts > MAX_AUTH_ATTEMPTS) { try { ws.close(1008, 'Too many auth attempts'); } catch {} return; }
+            // Cross-connection budget: stops an attacker opening fresh sockets to brute-force.
+            if (this.isAuthRateLimited(clientIp)) { try { ws.send(JSON.stringify({ t: 'auth_err', error: 'Too many attempts. Try again shortly.' })); } catch {} try { ws.close(1008, 'Rate limit exceeded'); } catch {} return; }
             try {
               const acc = this.db.authenticate(username, password);
               currentAccountId = acc.id;

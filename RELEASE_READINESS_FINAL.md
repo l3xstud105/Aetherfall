@@ -97,12 +97,40 @@ register → login → create → realm → disconnect/reconnect → restart-per
 | mmo_milestones | **26 passed, 0 failed** |
 | cloudsave | **24 passed, 0 failed** |
 | economy | **17 passed, 0 failed** |
+| security (rate-limit) | **5 passed, 0 failed** (new) |
 | mmo_load | **2→250 clients pass SLA (simulated loopback)** |
+
+**PR / checks:** PR #3 is **MERGEABLE** (mergeStateStatus `UNSTABLE`) with **no GitHub-required
+checks blocking merge**. The one failing check, **"Workers Builds: aetherfall"**, is a
+Cloudflare **Workers Builds GitHub App configured on the Cloudflare dashboard** (not a repo
+workflow — there is no wrangler/workers config in the repo). Its build log is only visible in
+the Cloudflare dashboard (account ID `1cb81669…`), which I cannot access, so I could not
+diagnose the exact failure or confirm the fix. **Owner action required:** either open that build
+in the CF dashboard to see the error (likely the default `npm run build` invoking the Python
+Windows-EXE step — set the build command to `npm run build:web`), or disconnect/remove the
+"Workers Builds" integration if Cloudflare is not the intended host. I did not assume
+`build:web` resolved it without confirmation, per instructions.
 
 ## 7. New commits this session
 
 - `851d2a2` server DoS hardening + WS origin validation + web-only build + doc fix
-- (this report) final readiness report
+- (this session) cross-connection (per-IP) auth rate limiting + Node version pinning +
+  security test + hosting comparison + browser/Chromebook checklist
+
+### Security decisions on the report's three remaining concerns
+
+1. **Cross-connection auth rate limiting — IMPLEMENTED.** The per-connection cap (8 attempts)
+   could be bypassed by opening fresh sockets. Added a per-IP windowed budget (30 attempts/min,
+   `TRUST_PROXY=1` honors `X-Forwarded-For` behind a reverse proxy). Proven by
+   `tests/security.test.ts`: 5/5 — victim registers, single wrong-password gives a credential
+   error (not a false rate-limit), a 40-connection flood gets rate-limited (~12 rejected after
+   the ~30 budget), and the server stays healthy through it.
+2. **Node version pinning — IMPLEMENTED.** `node:sqlite` requires Node 22.5+. Added
+   `engines.node >=22.5.0` to `package.json`, a `.nvmrc` (`22`), and a Volta pin (`22.22.3`).
+3. **Password reset — INTENTIONALLY NOT IMPLEMENTED.** A secure reset flow requires a verified
+   email-delivery or token service (external credentials/cost), which the directive forbids
+   faking. Shipping an insecure reset would *reduce* security. Documented as a known limitation;
+   recommend adding only once email/identity infrastructure exists.
 
 ## Exact remaining blockers — what only you can do
 

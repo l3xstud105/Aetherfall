@@ -31,6 +31,20 @@ WebSocket `auth` → `auth_ok` round-trip succeeded against the production bundl
   and free tiers that **sleep** or **delete the filesystem** (would take the realm offline or
   wipe player data).
 
+### Hosting options that genuinely fit (researched 2026; verify current terms before committing)
+
+| Provider | Fits? | Why / limits (sourced) |
+|---|---|---|
+| **Fly.io** | ✅ Best free fit | Persistent volumes (up to 3–5 GB), always-on Machines, real VMs, WebSockets. Free plan: $1 credit (no card, expires 7 days), then **$5/month usage with a card**; ≤3 shared-cpu Machines, volumes ≤5 GB. No dedicated IPv4 on free. Use `fly deploy --ha=false` (1 Machine). [docs.fly.io/about/free-plan] |
+| **Hetzner / DigitalOcean VPS** | ✅ Cheapest reliable | ~$5–14/mo always-on VM with real disk — run the Docker compose stack directly. Most predictable for a persistent realm. (paid) |
+| **Render free web service** | ❌ Not for a persistent realm | Free web services **spin down after ~15 min idle**, and the **ephemeral filesystem loses SQLite data on every redeploy/restart/spin-down**; free tier **cannot attach a persistent disk**. Fine for a demo, **not** a durable realm. [render.com/docs/free] |
+| **Render paid** | ✅ | ~$8/mo web service **with a persistent disk** keeps SQLite durable. |
+| **Railway** | ⚠️ Limited | 30-day trial ($5 credit, no card); after trial ~$1/month credit — too little for always-on. |
+| **Cloudflare Workers/Pages** | ❌ for this server | Serverless invocation model (per-request CPU ms) does not run a stateful 20 Hz game loop or hold a SQLite file as designed. (Also: a "Workers Builds" check for this repo is configured on the CF dashboard and currently failing — see §Security/PR notes.) |
+
+> Plan limits and pricing change — **verify the current terms on the provider's site before
+> deploying.** Sources: Fly.io free-plan docs and Render free-tier docs (read Nov 2026).
+
 ## Build
 
 ```bash

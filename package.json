@@ -12,6 +12,12 @@
     "server:build": "npx esbuild server/server.ts --bundle --platform=node --format=esm --packages=external --outfile=server/server.mjs",
     "test": "bash tests/run.sh"
   },
+  "engines": {
+    "node": ">=22.5.0"
+  },
+  "volta": {
+    "node": "22.22.3"
+  },
   "dependencies": {
     "@types/three": "^0.187.0",
     "clsx": "2.1.1",
