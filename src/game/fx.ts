@@ -32,7 +32,10 @@ export function initLights(scene: THREE.Scene, renderer: THREE.WebGLRenderer) {
 }
 export function applyGraphics() {
   const c = cfg(), r: THREE.WebGLRenderer = G.renderer; if (!r) return;
-  r.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2) * c.scale * (c.scale > 1 ? 1 : 1)); if (c.scale > 1) r.setPixelRatio(Math.min(2, (window.devicePixelRatio || 1) * c.scale)); else r.setPixelRatio(Math.max(0.5, (window.devicePixelRatio || 1) * c.scale));
+  // Render scale drives actual pixel cost: lower presets render fewer pixels (cheap),
+  // God renders up to 1.5× supersampled. Clamped to the device ratio and a 2× ceiling.
+  const targetRatio = Math.min(window.devicePixelRatio || 1, 2) * (c.scale || 1);
+  r.setPixelRatio(Math.max(0.5, targetRatio));
   r.setSize(window.innerWidth, window.innerHeight, false);
   r.shadowMap.enabled = c.shadows > 0; r.shadowMap.type = c.shadows >= 3 ? THREE.PCFSoftShadowMap : c.shadows >= 2 ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap; r.shadowMap.needsUpdate = true;
   r.toneMapping = c.tone ? THREE.ACESFilmicToneMapping : THREE.NoToneMapping; r.toneMappingExposure = S.settings.preset === 'God' ? 1.15 : S.settings.preset === 'Cinematic' ? 1.05 : 1;
