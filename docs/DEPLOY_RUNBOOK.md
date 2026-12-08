@@ -10,6 +10,39 @@ one port**. Every command below has been run and verified in this repository.
 
 ---
 
+---
+
+## Cloudflare Pages — static website settings (set these in the Cloudflare dashboard)
+
+The repo is configured so the website builds with **no Python and Node 22**. In the Cloudflare
+Pages project (**Workers & Pages → your Pages project → Settings → Builds & deployments**), use:
+
+| Setting | Value |
+|---|---|
+| **Build command** | `npm run build` |
+| **Build output directory** | `dist` |
+| **Root directory** | *(leave empty — repo root)* |
+| **Node version** | `.node-version` in repo pins **22** (or set env `NODE_VERSION=22`) |
+
+Notes:
+- `npm run build` now runs `scripts/build_web.sh`: it builds `dist/index.html` with Vite, then
+  builds the optional Windows desktop bundle **only if `python3` exists**. On Cloudflare's image
+  (no Python) it skips that step and still succeeds. Set env `SKIP_DESKTOP_EXE=1` to force
+  web-only explicitly. Use `npm run build:web` if you prefer a guaranteed web-only command.
+- This repo's website is a **single-file** build (`dist/index.html` ≈ 1.4 MB inlined). The output
+  directory just needs to contain that file — no extra routing config is required for the site
+  itself (it's a single-page portal).
+- The **realm WebSocket server cannot run on Pages** (static only) — see the rest of this doc for
+  the realm host. Pages can host the website; the realm must be hosted separately (Step 3+ in
+  `docs/LAUNCH_CHECKLIST.md`).
+
+> I could not see the Cloudflare build log (it lives in your dashboard), so the exact original
+> error is unconfirmed. The most likely cause — the old `npm run build` requiring Python and/or an
+> old default Node — is addressed by the two changes above. If the build still fails after applying
+> these settings, paste the Cloudflare build log error and I'll fix the specific cause.
+
+---
+
 ## What one process serves (verified)
 
 `node server/server.mjs` on a single port serves all of:
