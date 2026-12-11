@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef, useMemo } from 'react';
 import {
   ABILITIES,
   BUILD_DATE,
@@ -23,18 +23,17 @@ import { net } from '../game/net';
 // Design system informed by docs/WEBSITE_RESEARCH.md (10 publisher study).
 // ============================================================================
 
-type Page = 'home' | 'discover' | 'world' | 'classes' | 'gameplay' | 'community' | 'news' | 'support' | 'account';
+type Page = 'home' | 'discover' | 'world' | 'classes' | 'gameplay' | 'media' | 'community' | 'news' | 'support' | 'account';
 
 const NAV: { id: Page; label: string }[] = [
   { id: 'home', label: 'Home' },
   { id: 'discover', label: 'Discover' },
   { id: 'world', label: 'The World' },
-  { id: 'classes', label: 'Classes' },
   { id: 'gameplay', label: 'Gameplay' },
-  { id: 'community', label: 'Community' },
+  { id: 'classes', label: 'Classes' },
+  { id: 'media', label: 'Media' },
   { id: 'news', label: 'News' },
-  { id: 'support', label: 'Support' },
-  { id: 'account', label: 'Account' },
+  { id: 'community', label: 'Community' },
 ];
 
 interface RealmHealth {
@@ -97,6 +96,134 @@ const POI_TYPE_META: Record<string, { icon: string; label: string }> = {
   dimension: { icon: '🌌', label: 'Otherworldly Rift' },
 };
 
+// ----------------------------------------------------------------------------
+// CINEMATIC PRIMITIVES — scroll reveals, starfield, embers. All honour the
+// site's reduce-motion flag (S.settings.reduceMotion) AND the OS
+// prefers-reduced-motion media query. Reveal is a no-op when IO is missing.
+// ----------------------------------------------------------------------------
+function usePrefersReducedMotion(): boolean {
+  const [reduced, setReduced] = useState<boolean>(() =>
+    typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+      ? window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      : false,
+  );
+  useEffect(() => {
+    if (typeof window.matchMedia !== 'function') return;
+    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const on = () => setReduced(mq.matches);
+    mq.addEventListener?.('change', on);
+    return () => mq.removeEventListener?.('change', on);
+  }, []);
+  return reduced;
+}
+
+function Reveal({
+  children,
+  delay,
+  className = '',
+  as: Tag = 'div',
+}: {
+  children: React.ReactNode;
+  delay?: 0 | 1 | 2 | 3 | 4;
+  className?: string;
+  as?: any;
+}) {
+  const ref = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || typeof IntersectionObserver === 'undefined') {
+      el?.classList.add('reveal-in');
+      return;
+    }
+    const io = new IntersectionObserver(
+      (entries) => {
+        for (const e of entries) {
+          if (e.isIntersecting) {
+            e.target.classList.add('reveal-in');
+            io.unobserve(e.target);
+          }
+        }
+      },
+      { threshold: 0.12, rootMargin: '0px 0px -8% 0px' },
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
+  return (
+    <Tag ref={ref} className={`reveal ${delay ? `d${delay}` : ''} ${className}`}>
+      {children}
+    </Tag>
+  );
+}
+
+function Starfield({ count = 60 }: { count?: number }) {
+  const stars = useMemo(
+    () =>
+      Array.from({ length: count }, (_, i) => ({
+        left: (i * 37 + 13) % 100,
+        top: (i * 53 + 7) % 62,
+        size: (i % 3) + 1,
+        delay: (i % 7) * 0.45,
+      })),
+    [count],
+  );
+  return (
+    <div className="starfield" aria-hidden="true">
+      {stars.map((s, i) => (
+        <span
+          key={i}
+          style={{ left: `${s.left}%`, top: `${s.top}%`, width: s.size, height: s.size, animationDelay: `${s.delay}s` }}
+        />
+      ))}
+    </div>
+  );
+}
+
+function Embers({ count = 8 }: { count?: number }) {
+  const embers = useMemo(
+    () =>
+      Array.from({ length: count }, (_, i) => ({
+        left: (i * 11 + 6) % 96,
+        delay: i * 1.4,
+        dur: 8 + (i % 4),
+      })),
+    [count],
+  );
+  return (
+    <div className="absolute inset-0 overflow-hidden pointer-events-none" aria-hidden="true">
+      {embers.map((e, i) => (
+        <span key={i} className="ember" style={{ left: `${e.left}%`, animationDelay: `${e.delay}s`, animationDuration: `${e.dur}s` }} />
+      ))}
+    </div>
+  );
+}
+
+// Cinematic section heading — eyebrow + serif title + ornament + lede.
+function SectionHead({
+  eyebrow,
+  title,
+  lede,
+}: {
+  eyebrow: string;
+  title: string;
+  lede?: string;
+}) {
+  return (
+    <div className="text-center mb-12 sm:mb-16">
+      <Reveal><div className="eyebrow-cine mb-4">{eyebrow}</div></Reveal>
+      <Reveal delay={1}>
+        <h2 className="display-serif text-3xl sm:text-5xl font-bold text-[#efe6cf] tracking-wide mb-5">{title}</h2>
+      </Reveal>
+      <Reveal delay={2}><div className="divider-orn2 max-w-md mx-auto mb-5"><span className="text-sm">✦ ✦ ✦</span></div></Reveal>
+      {lede && (
+        <Reveal delay={2}>
+          <p className="max-w-2xl mx-auto text-[#b7a888] text-sm sm:text-lg leading-relaxed">{lede}</p>
+        </Reveal>
+      )}
+    </div>
+  );
+}
+
 export function Website({
   children,
   onLaunchGame,
@@ -110,6 +237,7 @@ export function Website({
 }) {
   useUI();
   const [page, setPage] = useState<Page>('home');
+  const reducedMotion = usePrefersReducedMotion();
   const [mobileNav, setMobileNav] = useState(false);
   const [selectedClass, setSelectedClass] = useState<string>('warrior');
   const [selectedElement, setSelectedElement] = useState<'fire' | 'ice' | 'lightning' | 'earth' | 'wind'>('fire');
@@ -126,6 +254,15 @@ export function Website({
     window.addEventListener('scroll', handleScroll);
     return () => window.removeEventListener('scroll', handleScroll);
   }, []);
+
+  // Enable scroll-reveal only when JS is running AND the user hasn't asked for
+  // reduced motion (OS setting OR in-game accessibility setting).
+  useEffect(() => {
+    const root = document.documentElement;
+    const reduce = reducedMotion || !!S.settings?.reduceMotion;
+    root.classList.toggle('js-reveal', !reduce);
+    root.classList.toggle('reduce', reduce);
+  }, [reducedMotion]);
 
   const go = (p: Page) => {
     setPage(p);
@@ -221,68 +358,84 @@ export function Website({
   // --------------------------------------------------------------------------
 
   const heroSection = (
-    <header id="hero" className="relative min-h-[94vh] flex items-center justify-center pt-24 pb-16 overflow-hidden menu-sky">
-      <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_50%_90%,rgba(232,148,106,0.35),transparent_65%)]" />
-      <div className="isle" style={{ left: '6%', top: '22%', width: 220, height: 110, animationDelay: '0s' }} />
-      <div className="isle" style={{ right: '8%', top: '28%', width: 260, height: 130, animationDelay: '2.5s' }} />
-      <div className="isle" style={{ left: '26%', top: '64%', width: 140, height: 80, animationDelay: '4s' }} />
+    <header id="hero" className="cine-sky relative min-h-screen flex items-center justify-center overflow-hidden pt-28 pb-20">
+      {/* atmosphere layers */}
+      <Starfield count={70} />
+      <div className="cine-fog" />
+      {/* drifting isles with parallax */}
+      <div className="parallax-isles absolute inset-0">
+        <div className="isle" style={{ left: '7%', top: '24%', width: 220, height: 110, animationDelay: '0s' }} />
+        <div className="isle" style={{ right: '9%', top: '27%', width: 260, height: 130, animationDelay: '2.5s' }} />
+        <div className="isle" style={{ left: '28%', top: '62%', width: 140, height: 80, animationDelay: '4s' }} />
+        <div className="isle" style={{ right: '30%', top: '66%', width: 100, height: 58, animationDelay: '1.2s', opacity: 0.8 }} />
+      </div>
+      <Embers count={8} />
+      <div className="cine-vignette" />
+      <div className="cine-grain" />
 
       <div className="relative z-10 max-w-5xl mx-auto px-4 text-center flex flex-col items-center">
-        <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-[#1b140d]/85 border border-[#e3b94f]/40 text-[#f6dc8a] text-xs uppercase tracking-widest mb-6 anim-pop">
-          <span>✨</span> Official Release: Version {GAME_VERSION} ({VERSION_NAME}) · {BUILD_DATE}
-        </div>
+        <Reveal>
+          <div className="inline-flex items-center gap-2 px-5 py-2 rounded-full bg-[#120d09]/85 border border-[#e3b94f]/40 text-[#f6dc8a] text-[11px] uppercase tracking-[0.3em] mb-8 shadow-lg shadow-black/40">
+            <span className="text-sm">✦</span> Official Release · Version {GAME_VERSION} · {VERSION_NAME} · {BUILD_DATE}
+          </div>
+        </Reveal>
 
-        <h1 className="logo mb-2">AETHERFALL</h1>
-        <h2 className="text-xl sm:text-3xl font-serif text-[#f6dc8a] tracking-widest uppercase mb-4">
-          A Tale of Broken Skies
-        </h2>
+        <Reveal delay={1}>
+          <h1 className="logo-cine text-[clamp(3rem,11vw,7.5rem)] mb-3">AETHERFALL</h1>
+        </Reveal>
+        <Reveal delay={2}>
+          <div className="eyebrow-cine mb-5">A Tale of Broken Skies</div>
+        </Reveal>
 
-        <p className="max-w-2xl text-[#d4c7a8] text-base sm:text-lg leading-relaxed mb-3">
-          One World. One Realm. One Living Universe.
-        </p>
-        <p className="max-w-2xl text-[#b7a888] text-sm sm:text-base leading-relaxed mb-8">
-          The official persistent browser MMORPG from L3X STUD105. Unleash 5-element magic, master timed parries,
-          command tactical companions, and forge your legend across floating archipelagos and four shattered realms —
-          alongside every other player on the global server.
-        </p>
+        <Reveal delay={2}>
+          <p className="max-w-2xl text-[#efe6cf] text-lg sm:text-2xl font-serif leading-relaxed mb-3 italic">
+            One World. One Realm. One Living Universe.
+          </p>
+        </Reveal>
+        <Reveal delay={3}>
+          <p className="max-w-2xl text-[#b7a888] text-sm sm:text-base leading-relaxed mb-10">
+            The persistent browser MMORPG from L3X STUD105. Unleash five-element magic, master timed parries,
+            command tactical companions, and forge your legend across floating archipelagos and four shattered
+            realms — alongside every other player on the global server.
+          </p>
+        </Reveal>
 
-        <div className="flex flex-wrap items-center justify-center gap-4 mb-8">
-          <button
-            onClick={playNow}
-            className="px-8 py-3.5 rounded-xl bg-gradient-to-r from-[#e3b94f] via-[#f6dc8a] to-[#d9a93c] text-[#14100c] font-bold text-base sm:text-lg tracking-wide shadow-xl shadow-[#e3b94f]/30 hover:scale-105 active:scale-95 transition-all cursor-pointer flex items-center gap-2.5"
-          >
-            <span>⚔️</span> Play Now — Free in Browser
+        <Reveal delay={3}>
+          <div className="flex flex-wrap items-center justify-center gap-4 mb-10">
+            <button onClick={playNow} className="btn-gold px-9 py-4 text-base sm:text-lg flex items-center gap-2.5">
+              <span>⚔️</span> Play Now — Free in Browser
+            </button>
+            <button onClick={() => go('discover')} className="btn-ghost px-7 py-4 text-base sm:text-lg flex items-center gap-2">
+              <span>✦</span> Explore the World
+            </button>
+          </div>
+        </Reveal>
+
+        <Reveal delay={4}>
+          <div className="mb-10"><RealmStatusPill /></div>
+        </Reveal>
+
+        <Reveal delay={4}>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 max-w-3xl w-full text-[11px] text-[#c7b894]">
+            {[
+              ['🌐', 'Persistent Global Realm'],
+              ['☁️', 'Permanent Cloud Saves'],
+              ['🔐', 'Secure scrypt Accounts'],
+              ['💻', 'Web + Windows Cross-Play'],
+            ].map(([icon, label]) => (
+              <div key={label} className="px-3 py-3 rounded-lg bg-[#120d09]/60 border border-[#e3b94f]/20 flex items-center justify-center gap-2 backdrop-blur-sm">
+                <span>{icon}</span> {label}
+              </div>
+            ))}
+          </div>
+        </Reveal>
+
+        <Reveal delay={4}>
+          <button onClick={() => scrollToSection('play')} className="mt-14 flex flex-col items-center gap-2 text-[#c9b27a] hover:text-[#f6dc8a] transition-colors cursor-pointer" aria-label="Scroll to play">
+            <span className="text-[10px] uppercase tracking-[0.4em]">Scroll</span>
+            <span className="animate-bounce text-lg">↓</span>
           </button>
-          <button
-            onClick={() => go('account')}
-            className="px-6 py-3.5 rounded-xl bg-[#1e3a8a]/60 border border-[#60a5fa]/50 hover:border-[#93c5fd] text-[#dbeafe] font-bold text-base sm:text-lg hover:bg-[#1e3a8a]/80 transition-all cursor-pointer flex items-center gap-2.5"
-          >
-            <span>🌐</span> Create Account
-          </button>
-          <button
-            onClick={() => handleDownload('Aetherfall-v1.0.exe')}
-            className="px-5 py-3.5 rounded-xl bg-black/40 border border-[#e3b94f]/30 hover:border-[#e3b94f]/70 text-[#d4c7a8] text-sm hover:bg-black/60 transition-all cursor-pointer flex items-center gap-2"
-          >
-            <span>💻</span> Windows .EXE
-          </button>
-        </div>
-
-        <div className="mb-8"><RealmStatusPill /></div>
-
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 max-w-3xl w-full text-xs text-[#b7a888]">
-          <div className="p-3 rounded-lg bg-[#14100c]/70 border border-[#e3b94f]/20 flex items-center justify-center gap-2">
-            <span>🌐</span> Persistent Global Realm
-          </div>
-          <div className="p-3 rounded-lg bg-[#14100c]/70 border border-[#e3b94f]/20 flex items-center justify-center gap-2">
-            <span>☁️</span> Permanent Cloud Saves
-          </div>
-          <div className="p-3 rounded-lg bg-[#14100c]/70 border border-[#e3b94f]/20 flex items-center justify-center gap-2">
-            <span>🔐</span> Secure scrypt Accounts
-          </div>
-          <div className="p-3 rounded-lg bg-[#14100c]/70 border border-[#e3b94f]/20 flex items-center justify-center gap-2">
-            <span>💻</span> Web + Windows Cross-Play
-          </div>
-        </div>
+        </Reveal>
       </div>
     </header>
   );
@@ -390,16 +543,14 @@ export function Website({
   );
 
   const featuresSection = (
-    <section id="features" className="py-16 px-4 max-w-7xl mx-auto">
-      <div className="text-center mb-12">
-        <div className="text-[#e3b94f] text-sm uppercase tracking-widest font-bold mb-2">Version {GAME_VERSION} Evolution</div>
-        <h2 className="text-2xl sm:text-4xl font-serif text-[#f6dc8a] tracking-wide mb-4">
-          Unified Game Systems & Features
-        </h2>
-        <p className="max-w-2xl mx-auto text-[#b7a888] text-sm sm:text-base">
-          Both the web browser edition and desktop executable run the identical core engine, game logic, and asset pipelines.
-        </p>
-      </div>
+    <section id="features" className="bg-night relative py-20 px-4 overflow-hidden">
+      <div className="cine-fog" />
+      <div className="relative z-10 max-w-7xl mx-auto">
+      <SectionHead
+        eyebrow={`Version ${GAME_VERSION} Evolution`}
+        title="Unified Game Systems & Features"
+        lede="Both the web browser edition and desktop executable run the identical core engine, game logic, and asset pipelines."
+      />
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
         <div className="card p-6 flex flex-col justify-between hover:border-[#e3b94f]/60 transition-all">
@@ -474,20 +625,19 @@ export function Website({
           <div className="text-xs text-[#f6dc8a] font-mono">PERSISTENT HOME CUSTOMIZATION</div>
         </div>
       </div>
+      </div>
     </section>
   );
 
   const magicSection = (
-    <section id="magic" className="py-16 px-4 max-w-7xl mx-auto border-t border-[#e3b94f]/15">
-      <div className="text-center mb-10">
-        <div className="text-[#e3b94f] text-sm uppercase tracking-widest font-bold mb-2">Elemental Sorcery</div>
-        <h2 className="text-2xl sm:text-4xl font-serif text-[#f6dc8a] tracking-wide mb-3">
-          The Five Primal Elements
-        </h2>
-        <p className="text-[#b7a888] text-sm sm:text-base max-w-xl mx-auto">
-          Channel the broken currents of the Spire into specialized combat arts.
-        </p>
-      </div>
+    <section id="magic" className="bg-night relative py-20 px-4 overflow-hidden">
+      <div className="cine-fog" />
+      <div className="relative z-10 max-w-7xl mx-auto">
+      <SectionHead
+        eyebrow="Elemental Sorcery"
+        title="The Five Primal Elements"
+        lede="Channel the broken currents of the Spire into specialized combat arts."
+      />
 
       <div className="flex flex-wrap justify-center gap-2 mb-8">
         {elements.map((el) => (
@@ -531,20 +681,19 @@ export function Website({
           </div>
         </div>
       </div>
+      </div>
     </section>
   );
 
   const gallerySection = (
-    <section id="gallery" className="py-16 px-4 max-w-7xl mx-auto border-t border-[#e3b94f]/15">
-      <div className="text-center mb-10">
-        <div className="text-[#e3b94f] text-sm uppercase tracking-widest font-bold mb-2">Visual Showcase</div>
-        <h2 className="text-2xl sm:text-4xl font-serif text-[#f6dc8a] tracking-wide mb-3">
-          A World Forged in Real-Time 3D
-        </h2>
-        <p className="text-[#b7a888] text-sm sm:text-base max-w-xl mx-auto">
-          Everything in Valdoria—from waving grass blades and flowing rivers to stone castles—is procedurally rendered in Three.js.
-        </p>
-      </div>
+    <section id="gallery" className="bg-frost relative py-20 px-4 overflow-hidden">
+      <Starfield count={24} />
+      <div className="relative z-10 max-w-7xl mx-auto">
+      <SectionHead
+        eyebrow="Visual Showcase"
+        title="A World Forged in Real-Time 3D"
+        lede="Everything in Valdoria—from waving grass blades and flowing rivers to stone castles—is procedurally rendered in Three.js."
+      />
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
         {galleryItems.map((g, idx) => (
@@ -564,20 +713,19 @@ export function Website({
           </div>
         ))}
       </div>
+      </div>
     </section>
   );
 
   const worldSection = (
-    <section id="world" className="py-16 px-4 max-w-7xl mx-auto">
-      <div className="text-center mb-10">
-        <div className="text-[#e3b94f] text-sm uppercase tracking-widest font-bold mb-2">The Shattered Continent</div>
-        <h2 className="text-2xl sm:text-4xl font-serif text-[#f6dc8a] tracking-wide mb-3">
-          Valdoria: Four Realms, One Broken Sky
-        </h2>
-        <p className="text-[#b7a888] text-sm sm:text-base max-w-xl mx-auto">
-          Travel between walled keeps, misty villages, frozen fortresses, and pirate harbors.
-        </p>
-      </div>
+    <section id="world" className="bg-ember relative py-20 px-4 overflow-hidden">
+      <Starfield count={26} />
+      <div className="relative z-10 max-w-7xl mx-auto">
+      <SectionHead
+        eyebrow="The Shattered Continent"
+        title="Valdoria: Four Realms, One Broken Sky"
+        lede="Travel between walled keeps, misty villages, frozen fortresses, and pirate harbors."
+      />
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5 mb-14">
         <div className="card p-5 hover:border-[#e3b94f]/60 transition-all">
@@ -662,20 +810,19 @@ export function Website({
           ))}
         </div>
       </div>
+      </div>
     </section>
   );
 
   const classesSection = (
-    <section id="classes" className="py-16 px-4 max-w-7xl mx-auto">
-      <div className="text-center mb-10">
-        <div className="text-[#e3b94f] text-sm uppercase tracking-widest font-bold mb-2">Heroic Archetypes</div>
-        <h2 className="text-2xl sm:text-4xl font-serif text-[#f6dc8a] tracking-wide mb-3">
-          Ten Distinct Playable Classes
-        </h2>
-        <p className="text-[#b7a888] text-sm sm:text-base max-w-xl mx-auto">
-          Choose your specialization or combine disciplines through the open skill tree.
-        </p>
-      </div>
+    <section id="classes" className="bg-frost relative py-20 px-4 overflow-hidden">
+      <Starfield count={22} />
+      <div className="relative z-10 max-w-7xl mx-auto">
+      <SectionHead
+        eyebrow="Heroic Archetypes"
+        title="Ten Distinct Playable Classes"
+        lede="Choose your specialization or combine disciplines through the open skill tree."
+      />
 
       <div className="flex flex-wrap justify-center gap-2 mb-8">
         {CLASSES.map((c) => (
@@ -739,6 +886,7 @@ export function Website({
           </div>
         </div>
       </div>
+      </div>
     </section>
   );
 
@@ -793,16 +941,14 @@ export function Website({
   );
 
   const downloadsSection = (
-    <section id="download" className="py-16 px-4 max-w-7xl mx-auto border-t border-[#e3b94f]/15">
-      <div className="text-center mb-10">
-        <div className="text-[#e3b94f] text-sm uppercase tracking-widest font-bold mb-2">Standalone Windows Builds</div>
-        <h2 className="text-2xl sm:text-4xl font-serif text-[#f6dc8a] tracking-wide mb-3">
-          Play 100% Offline with Native Executables
-        </h2>
-        <p className="text-[#b7a888] text-sm sm:text-base max-w-2xl mx-auto">
-          Take Aetherfall with you anywhere. No web connection or browser installation required.
-        </p>
-      </div>
+    <section id="download" className="bg-frost relative py-20 px-4 overflow-hidden">
+      <Starfield count={18} />
+      <div className="relative z-10 max-w-7xl mx-auto">
+      <SectionHead
+        eyebrow="Standalone Windows Builds"
+        title="Play 100% Offline with Native Executables"
+        lede="Take Aetherfall with you anywhere. No web connection or browser installation required."
+      />
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6 max-w-4xl mx-auto mb-10">
         <div className="panel p-6 border-2 border-[#e3b94f]/40 hover:border-[#f6dc8a] flex flex-col justify-between transition-all">
@@ -884,20 +1030,19 @@ export function Website({
           </div>
         </div>
       </div>
+      </div>
     </section>
   );
 
   const changelogSection = (
-    <section id="changelog" className="py-16 px-4 max-w-7xl mx-auto">
-      <div className="text-center mb-10">
-        <div className="text-[#e3b94f] text-sm uppercase tracking-widest font-bold mb-2">Development History</div>
-        <h2 className="text-2xl sm:text-4xl font-serif text-[#f6dc8a] tracking-wide mb-3">
-          Patch Notes & Release Updates
-        </h2>
-        <p className="text-[#b7a888] text-sm sm:text-base max-w-xl mx-auto">
-          Review the latest game improvements and feature releases.
-        </p>
-      </div>
+    <section id="changelog" className="bg-night relative py-20 px-4 overflow-hidden">
+      <div className="cine-fog" />
+      <div className="relative z-10 max-w-7xl mx-auto">
+      <SectionHead
+        eyebrow="Development History"
+        title="Patch Notes & Release Updates"
+        lede="Review the latest game improvements and feature releases."
+      />
 
       <div className="max-w-4xl mx-auto space-y-6">
         {CHANGELOG.map((log) => (
@@ -919,6 +1064,7 @@ export function Website({
             </ul>
           </div>
         ))}
+      </div>
       </div>
     </section>
   );
@@ -1215,13 +1361,15 @@ export function Website({
   );
 
   const newsTeaser = (
-    <section className="py-14 px-4 max-w-7xl mx-auto border-t border-[#e3b94f]/15">
-      <div className="flex flex-wrap items-end justify-between gap-3 mb-6">
+    <section className="bg-night relative py-20 px-4 overflow-hidden">
+      <div className="cine-fog" />
+      <div className="relative z-10 max-w-7xl mx-auto">
+      <div className="flex flex-wrap items-end justify-between gap-3 mb-8">
         <div>
-          <div className="text-[#e3b94f] text-sm uppercase tracking-widest font-bold mb-1">Latest Announcements</div>
-          <h2 className="text-xl sm:text-3xl font-serif text-[#f6dc8a] tracking-wide">From the Development Desk</h2>
+          <div className="text-[11px] font-semibold uppercase tracking-[0.35em] text-[#c9b27a] mb-3 flex items-center gap-3"><span className="h-px w-8 bg-gradient-to-r from-transparent to-[#a8741f]" />Latest Announcements</div>
+          <h2 className="display-serif text-2xl sm:text-4xl font-bold text-[#efe6cf] tracking-wide">From the Development Desk</h2>
         </div>
-        <button onClick={() => go('news')} className="px-4 py-2 rounded-lg bg-[#241c14] border border-[#e3b94f]/40 hover:border-[#f6dc8a] text-xs font-bold text-[#f6dc8a] cursor-pointer">View All News →</button>
+        <button onClick={() => go('news')} className="btn-ghost px-5 py-2.5 text-xs">View All News →</button>
       </div>
       <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
         {CHANGELOG.slice(0, 2).map((log) => (
@@ -1235,15 +1383,86 @@ export function Website({
           </div>
         ))}
       </div>
+      </div>
     </section>
   );
 
   // --------------------------------------------------------------------------
   // PAGE COMPOSITION
+  // Cinematic manifesto — short mythic lines with scroll reveal (WoW/Larian style).
+  const manifestoSection = (
+    <section className="bg-night relative py-24 sm:py-32 px-4 overflow-hidden">
+      <div className="cine-fog" />
+      <div className="relative z-10 max-w-4xl mx-auto text-center">
+        <Reveal><div className="eyebrow-cine mb-6">The Shattering</div></Reveal>
+        <Reveal delay={1}>
+          <p className="display-serif text-3xl sm:text-5xl leading-snug text-[#efe6cf] font-medium mb-6">
+            The sky broke. The world fell upward.
+          </p>
+        </Reveal>
+        <Reveal delay={2}>
+          <p className="max-w-2xl mx-auto text-[#b7a888] text-base sm:text-lg leading-relaxed mb-4">
+            When the Spire cracked, the continent of Valdoria tore free of the earth and scattered into the heavens.
+            Kingdoms drift on floating isles. Old magic leaks through the wounds in the sky. And somewhere in the dark
+            between worlds, something ancient has begun to wake.
+          </p>
+        </Reveal>
+        <Reveal delay={3}>
+          <p className="max-w-2xl mx-auto text-[#b7a888] text-base sm:text-lg leading-relaxed">
+            You are the Skyborn of prophecy. Choose your path across four realms, master the elements, and decide
+            what the broken sky becomes.
+          </p>
+        </Reveal>
+        <Reveal delay={4}>
+          <div className="divider-orn2 max-w-xs mx-auto mt-10"><span className="text-[#c9b27a]">✦ ✦ ✦</span></div>
+        </Reveal>
+      </div>
+    </section>
+  );
+
+  // Cinematic world teaser — distinct editorial band linking to the full world page.
+  const worldTeaser = (
+    <section className="bg-ember relative py-24 px-4 overflow-hidden">
+      <Starfield count={30} />
+      <div className="relative z-10 max-w-7xl mx-auto">
+        <SectionHead
+          eyebrow="The World"
+          title="Valdoria: Four Realms, One Broken Sky"
+          lede="Walled citadels, mist-shrouded villages, frozen mountain fortresses and lawless pirate harbors — all adrift beneath a fractured sky."
+        />
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5">
+          {[
+            ['👑', 'Highcrown Citadel', 'Seat of the dying king', '#d9a93c'],
+            ['🌲', 'Thornwick Village', 'Moonwarden sanctuary', '#6fd1a4'],
+            ['🏔️', 'Kharun Peaks', 'Realm of Lord Vorn', '#7fa3dc'],
+            ['⚓', 'Saltmere Harbor', 'Port of the Traders', '#53bdd1'],
+          ].map(([icon, name, sub, color], i) => (
+            <Reveal key={name as string} delay={(i % 4) as any}>
+              <button onClick={() => go('world')} className="cine-card w-full text-left p-6 cursor-pointer group">
+                <div className="sheen" />
+                <div className="text-4xl mb-4 transition-transform duration-500 group-hover:scale-110 group-hover:-translate-y-1" style={{ filter: `drop-shadow(0 6px 18px ${color}55)` }}>{icon}</div>
+                <h3 className="display-serif text-xl text-[#efe6cf] mb-1">{name}</h3>
+                <div className="text-xs uppercase tracking-[0.2em] mb-3" style={{ color: color as string }}>{sub}</div>
+                <span className="text-xs text-[#f6dc8a] inline-flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">Explore <span>→</span></span>
+              </button>
+            </Reveal>
+          ))}
+        </div>
+        <Reveal delay={2}>
+          <div className="text-center mt-10">
+            <button onClick={() => go('world')} className="btn-ghost px-7 py-3 text-sm">Journey Into the World →</button>
+          </div>
+        </Reveal>
+      </div>
+    </section>
+  );
+
   // --------------------------------------------------------------------------
   const homePage = (
     <>
       {heroSection}
+      {manifestoSection}
+      {worldTeaser}
       {newsTeaser}
       {deploymentSection}
     </>
@@ -1264,29 +1483,35 @@ export function Website({
     </div>
   );
 
+  const mediaPage = (
+    <div className="pt-16">
+      {gallerySection}
+    </div>
+  );
+
   return (
-    <div className="min-h-screen text-[#efe4c8] bg-[#07060a] selection:bg-[#e3b94f]/30">
+    <div className="cine-scope min-h-screen text-[#efe4c8] bg-[#07060a] selection:bg-[#e3b94f]/30">
       {/* ================= STICKY NAVIGATION BAR ================= */}
-      <nav className={`fixed top-0 left-0 right-0 z-50 transition-all duration-300 ${scrolled || page !== 'home' ? 'bg-[#100c08]/95 backdrop-blur-md shadow-2xl border-b border-[#e3b94f]/25 py-2.5' : 'bg-gradient-to-b from-[#07060a]/95 to-transparent py-4'}`}>
+      <nav className={`fixed top-0 left-0 right-0 z-50 transition-all duration-500 ${scrolled || page !== 'home' ? 'bg-[#0b0810]/92 backdrop-blur-xl shadow-2xl shadow-black/40 border-b border-[#e3b94f]/20 py-2.5' : 'bg-gradient-to-b from-[#04030a]/90 via-[#04030a]/40 to-transparent py-5'}`}>
         <div className="max-w-7xl mx-auto px-4 sm:px-6 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3 cursor-pointer" onClick={() => go('home')}>
-            <span className="text-2xl">✨</span>
+          <button className="flex items-center gap-3 cursor-pointer group text-left" onClick={() => go('home')} aria-label="Aetherfall home">
+            <span className="text-2xl transition-transform duration-500 group-hover:rotate-[20deg]">✦</span>
             <div>
-              <div className="font-bold tracking-widest text-lg sm:text-xl bg-gradient-to-r from-[#fff6d6] via-[#e3b94f] to-[#a8741f] bg-clip-text text-transparent flex items-center gap-2">
+              <div className="display-serif font-bold tracking-[0.22em] text-lg sm:text-xl bg-gradient-to-r from-[#fff6d6] via-[#e3b94f] to-[#a8741f] bg-clip-text text-transparent flex items-center gap-2">
                 <span>AETHERFALL</span>
-                <span className="text-[11px] font-mono font-normal text-[#f6dc8a] px-1.5 py-0.5 rounded bg-[#e3b94f]/20 border border-[#e3b94f]/30">v{GAME_VERSION}</span>
+                <span className="text-[10px] font-mono font-normal text-[#f6dc8a] px-1.5 py-0.5 rounded bg-[#e3b94f]/15 border border-[#e3b94f]/30 tracking-normal">v{GAME_VERSION}</span>
               </div>
-              <div className="text-[10px] text-[#b7a888] tracking-widest uppercase hidden sm:block">The Official Game Portal · L3X STUD105</div>
+              <div className="text-[9px] text-[#b7a888] tracking-[0.3em] uppercase hidden sm:block">A Tale of Broken Skies</div>
             </div>
-          </div>
+          </button>
 
           {/* Desktop nav */}
-          <div className="hidden xl:flex items-center gap-5 text-sm font-medium">
+          <div className="hidden xl:flex items-center gap-6 text-[13px] font-medium">
             {NAV.map((n) => (
               <button
                 key={n.id}
                 onClick={() => go(n.id)}
-                className={`transition-colors cursor-pointer ${page === n.id ? 'text-[#f6dc8a] border-b-2 border-[#e3b94f] pb-0.5' : 'text-[#b7a888] hover:text-[#f6dc8a]'}`}
+                className={`nav-link cursor-pointer uppercase tracking-[0.12em] ${page === n.id ? 'active' : ''}`}
               >
                 {n.label}
               </button>
@@ -1297,15 +1522,16 @@ export function Website({
             <div className="hidden md:block"><RealmStatusPill compact /></div>
             <button
               onClick={playNow}
-              className="px-4 py-2 rounded-lg bg-gradient-to-r from-[#e3b94f] to-[#f6dc8a] text-[#14100c] font-bold text-xs sm:text-sm tracking-wide shadow-lg shadow-[#e3b94f]/20 hover:scale-105 transition-all cursor-pointer flex items-center gap-1.5"
+              className="btn-gold px-5 py-2.5 text-xs sm:text-sm flex items-center gap-1.5"
             >
               <span>⚔️</span> Play Now
             </button>
             {/* Mobile hamburger */}
             <button
-              className="xl:hidden px-3 py-2 rounded-lg bg-[#251e16] border border-[#e3b94f]/40 text-[#efe4c8] cursor-pointer"
+              className="xl:hidden px-3 py-2 rounded-lg bg-[#1a1410]/80 border border-[#e3b94f]/40 text-[#efe4c8] cursor-pointer"
               onClick={() => setMobileNav((m) => !m)}
               aria-label="Toggle navigation menu"
+              aria-expanded={mobileNav}
             >
               {mobileNav ? '✕' : '☰'}
             </button>
@@ -1314,13 +1540,13 @@ export function Website({
 
         {/* Mobile nav panel */}
         {mobileNav && (
-          <div className="xl:hidden mt-2 mx-4 rounded-xl bg-[#100c08]/98 border border-[#e3b94f]/30 shadow-2xl overflow-hidden">
+          <div className="xl:hidden mt-2 mx-4 rounded-2xl bg-[#0b0810]/98 border border-[#e3b94f]/25 shadow-2xl overflow-hidden backdrop-blur-xl">
             <div className="grid grid-cols-2 gap-1 p-3">
               {NAV.map((n) => (
                 <button
                   key={n.id}
                   onClick={() => go(n.id)}
-                  className={`px-4 py-2.5 rounded-lg text-sm font-medium text-left transition-all cursor-pointer ${page === n.id ? 'bg-[#e3b94f]/25 text-[#f6dc8a] border border-[#e3b94f]/50' : 'text-[#b7a888] hover:bg-white/5 border border-transparent'}`}
+                  className={`px-4 py-3 rounded-lg text-sm font-medium text-left transition-all cursor-pointer ${page === n.id ? 'bg-[#e3b94f]/20 text-[#f6dc8a] border border-[#e3b94f]/50' : 'text-[#b7a888] hover:bg-white/5 border border-transparent'}`}
                 >
                   {n.label}
                 </button>
@@ -1337,6 +1563,7 @@ export function Website({
       {page === 'world' && <div className="pt-16">{worldSection}</div>}
       {page === 'classes' && <div className="pt-16">{classesSection}</div>}
       {page === 'gameplay' && gameplayPage}
+      {page === 'media' && mediaPage}
       {page === 'community' && <div className="pt-16">{communityPage}</div>}
       {page === 'news' && <div className="pt-16">{changelogSection}</div>}
       {page === 'support' && <div className="pt-16">{supportPage}</div>}
@@ -1348,48 +1575,61 @@ export function Website({
       </div>
 
       {/* ================= FOOTER ================= */}
-      <footer className="py-12 px-4 border-t border-[#e3b94f]/25 bg-[#050407] text-xs text-[#b7a888]">
-        <div className="max-w-6xl mx-auto grid grid-cols-2 sm:grid-cols-4 gap-8 mb-8 text-left">
-          <div>
-            <div className="text-[#f6dc8a] font-bold tracking-widest mb-3">AETHERFALL</div>
-            <p className="leading-relaxed text-[11px]">
-              A Tale of Broken Skies · v{GAME_VERSION} ({VERSION_NAME}). One World. One Realm. One Living Universe.
-            </p>
-            <div className="mt-3"><RealmStatusPill compact /></div>
+      <footer className="relative pt-16 pb-10 px-4 bg-[#050407] text-xs text-[#b7a888] overflow-hidden">
+        <div className="hairline absolute top-0 left-0 right-0" />
+        <div className="max-w-6xl mx-auto">
+          {/* brand */}
+          <div className="text-center mb-12">
+            <div className="display-serif text-2xl sm:text-3xl font-bold tracking-[0.25em] bg-gradient-to-r from-[#fff6d6] via-[#e3b94f] to-[#a8741f] bg-clip-text text-transparent mb-2">AETHERFALL</div>
+            <div className="text-[10px] uppercase tracking-[0.4em] text-[#c9b27a] mb-4">A Tale of Broken Skies</div>
+            <div className="divider-orn2 max-w-xs mx-auto"><span>✦</span></div>
           </div>
-          <div>
-            <div className="text-[#f6dc8a] font-bold tracking-widest mb-3">GAME</div>
-            <div className="flex flex-col gap-2">
-              <button onClick={() => go('discover')} className="text-left hover:text-[#f6dc8a] cursor-pointer">Discover</button>
-              <button onClick={() => go('world')} className="text-left hover:text-[#f6dc8a] cursor-pointer">The World</button>
-              <button onClick={() => go('classes')} className="text-left hover:text-[#f6dc8a] cursor-pointer">Classes</button>
-              <button onClick={() => go('gameplay')} className="text-left hover:text-[#f6dc8a] cursor-pointer">Gameplay & Downloads</button>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-8 mb-12 text-left">
+            <div>
+              <div className="text-[#f6dc8a] font-semibold tracking-[0.2em] uppercase mb-4 text-[11px]">The Game</div>
+              <p className="leading-relaxed text-[11px] mb-3">
+                v{GAME_VERSION} ({VERSION_NAME}). One World. One Realm. One Living Universe.
+              </p>
+              <div className="mt-3"><RealmStatusPill compact /></div>
+            </div>
+            <div>
+              <div className="text-[#f6dc8a] font-semibold tracking-[0.2em] uppercase mb-4 text-[11px]">Explore</div>
+              <div className="flex flex-col gap-2.5">
+                <button onClick={() => go('discover')} className="text-left hover:text-[#f6dc8a] transition-colors cursor-pointer">Discover</button>
+                <button onClick={() => go('world')} className="text-left hover:text-[#f6dc8a] transition-colors cursor-pointer">The World</button>
+                <button onClick={() => go('classes')} className="text-left hover:text-[#f6dc8a] transition-colors cursor-pointer">Classes</button>
+                <button onClick={() => go('media')} className="text-left hover:text-[#f6dc8a] transition-colors cursor-pointer">Media</button>
+                <button onClick={() => go('gameplay')} className="text-left hover:text-[#f6dc8a] transition-colors cursor-pointer">Gameplay & Downloads</button>
+              </div>
+            </div>
+            <div>
+              <div className="text-[#f6dc8a] font-semibold tracking-[0.2em] uppercase mb-4 text-[11px]">Players</div>
+              <div className="flex flex-col gap-2.5">
+                <button onClick={() => go('community')} className="text-left hover:text-[#f6dc8a] transition-colors cursor-pointer">Community & Realm</button>
+                <button onClick={() => go('news')} className="text-left hover:text-[#f6dc8a] transition-colors cursor-pointer">News & Patch Notes</button>
+                <button onClick={() => go('support')} className="text-left hover:text-[#f6dc8a] transition-colors cursor-pointer">Support & FAQ</button>
+                <button onClick={() => go('account')} className="text-left hover:text-[#f6dc8a] transition-colors cursor-pointer">Account</button>
+              </div>
+            </div>
+            <div>
+              <div className="text-[#f6dc8a] font-semibold tracking-[0.2em] uppercase mb-4 text-[11px]">Developer</div>
+              <div className="flex flex-col gap-2.5">
+                <a href={GITHUB_REPO} target="_blank" rel="noreferrer" className="hover:text-[#f6dc8a] transition-colors">GitHub Repository</a>
+                <a href={`${GITHUB_REPO}/issues`} target="_blank" rel="noreferrer" className="hover:text-[#f6dc8a] transition-colors">Report an Issue</a>
+                <a href={GITHUB_PAGES_URL} target="_blank" rel="noreferrer" className="hover:text-[#f6dc8a] transition-colors">GitHub Pages Mirror</a>
+                <button onClick={handleExportSave} className="text-left hover:text-[#f6dc8a] transition-colors cursor-pointer">Export Offline Save</button>
+              </div>
             </div>
           </div>
-          <div>
-            <div className="text-[#f6dc8a] font-bold tracking-widest mb-3">PLAYERS</div>
-            <div className="flex flex-col gap-2">
-              <button onClick={() => go('community')} className="text-left hover:text-[#f6dc8a] cursor-pointer">Community & Realm Status</button>
-              <button onClick={() => go('news')} className="text-left hover:text-[#f6dc8a] cursor-pointer">News & Patch Notes</button>
-              <button onClick={() => go('support')} className="text-left hover:text-[#f6dc8a] cursor-pointer">Support & FAQ</button>
-              <button onClick={() => go('account')} className="text-left hover:text-[#f6dc8a] cursor-pointer">Account</button>
+          <div className="pt-6 border-t border-white/10 flex flex-col sm:flex-row items-center justify-between gap-3 text-[11px]">
+            <div className="text-center sm:text-left">
+              <div>© 2026 L3X STUD105. All rights reserved.</div>
+              <div className="text-[#8a7f63] mt-1">Aetherfall and A Tale of Broken Skies are original works. · Version {GAME_VERSION}</div>
             </div>
-          </div>
-          <div>
-            <div className="text-[#f6dc8a] font-bold tracking-widest mb-3">DEVELOPER</div>
-            <div className="flex flex-col gap-2">
-              <a href={GITHUB_REPO} target="_blank" rel="noreferrer" className="hover:text-[#f6dc8a]">GitHub Repository</a>
-              <a href={`${GITHUB_REPO}/issues`} target="_blank" rel="noreferrer" className="hover:text-[#f6dc8a]">Report an Issue</a>
-              <a href={GITHUB_PAGES_URL} target="_blank" rel="noreferrer" className="hover:text-[#f6dc8a]">GitHub Pages Mirror</a>
-              <button onClick={handleExportSave} className="text-left hover:text-[#f6dc8a] cursor-pointer">Export Offline Save</button>
+            <div className="flex items-center gap-4">
+              <button onClick={() => go('home')} className="hover:text-[#f6dc8a] transition-colors cursor-pointer">Back to Top</button>
+              <button onClick={playNow} className="hover:text-[#f6dc8a] transition-colors cursor-pointer font-bold">⚔️ Play Now</button>
             </div>
-          </div>
-        </div>
-        <div className="max-w-6xl mx-auto pt-6 border-t border-white/10 flex flex-col sm:flex-row items-center justify-between gap-3 text-[11px]">
-          <div>© 2026 L3X STUD105. All rights reserved. Aetherfall and A Tale of Broken Skies are original works.</div>
-          <div className="flex items-center gap-4">
-            <button onClick={() => go('home')} className="hover:text-[#f6dc8a] cursor-pointer">Back to Top</button>
-            <button onClick={playNow} className="hover:text-[#f6dc8a] cursor-pointer font-bold">⚔️ Play Now</button>
           </div>
         </div>
       </footer>
