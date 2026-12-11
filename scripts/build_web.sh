@@ -13,6 +13,11 @@ set -e
 
 npx vite build
 
+# SPA fallback for static hosts without _redirects support (GitHub Pages serves
+# 404.html for unknown routes; the app reads the path and renders /play etc.).
+# build_exe.py also does this when the desktop bundle runs — harmless duplicate.
+cp dist/index.html dist/404.html
+
 if [ "$SKIP_DESKTOP_EXE" = "1" ]; then
   echo "[build] SKIP_DESKTOP_EXE=1 — skipping Windows desktop bundle."
   exit 0

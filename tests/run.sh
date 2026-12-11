@@ -9,6 +9,7 @@ run() { # name, entry, extra esbuild flags
 run "logic" tests/logic.test.ts
 run "world" tests/world.test.ts --external:peerjs
 run "ui" tests/ui.test.tsx --jsx=automatic
+run "website" tests/website.test.tsx --jsx=automatic --alias:three=./tests/three-stub.ts
 run "play" tests/play.test.ts --alias:three=./tests/three-stub.ts
 run "multiplayer" tests/multiplayer.test.ts --alias:three=./tests/three-stub.ts --external:peerjs
 run "mmo_server" tests/mmo_server.test.ts --external:ws

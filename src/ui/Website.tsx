@@ -33,7 +33,6 @@ const NAV: { id: Page; label: string }[] = [
   { id: 'classes', label: 'Classes' },
   { id: 'media', label: 'Media' },
   { id: 'news', label: 'News' },
-  { id: 'community', label: 'Community' },
 ];
 
 interface RealmHealth {
@@ -225,15 +224,11 @@ function SectionHead({
 }
 
 export function Website({
-  children,
-  onLaunchGame,
-  isFullscreen,
-  onToggleFullscreen,
+  onPlayRequest,
 }: {
-  children?: React.ReactNode;
-  onLaunchGame: () => void;
-  isFullscreen: boolean;
-  onToggleFullscreen: () => void;
+  // Navigate to the dedicated /play experience. autoEnter=true skips the
+  // cinematic landing and mounts the game immediately (used by realm sign-in).
+  onPlayRequest: (autoEnter?: boolean) => void;
 }) {
   useUI();
   const [page, setPage] = useState<Page>('home');
@@ -271,13 +266,8 @@ export function Website({
   };
 
   const playNow = () => {
-    setPage('home');
     setMobileNav(false);
-    setTimeout(() => {
-      const el = document.getElementById('play');
-      if (el) el.scrollIntoView({ behavior: 'smooth' });
-      onLaunchGame();
-    }, 60);
+    onPlayRequest();
   };
 
   const enterRealmWithAccount = () => {
@@ -297,7 +287,8 @@ export function Website({
     toast(`Connecting to the Global Realm as ${username}…`, 'info');
     setTimeout(() => {
       setAccBusy(false);
-      playNow();
+      // Realm sign-in skips the landing page and mounts the game directly.
+      onPlayRequest(true);
     }, 350);
   };
 
@@ -431,115 +422,13 @@ export function Website({
         </Reveal>
 
         <Reveal delay={4}>
-          <button onClick={() => scrollToSection('play')} className="mt-14 flex flex-col items-center gap-2 text-[#c9b27a] hover:text-[#f6dc8a] transition-colors cursor-pointer" aria-label="Scroll to play">
+          <button onClick={() => scrollToSection('enter-world')} className="mt-14 flex flex-col items-center gap-2 text-[#c9b27a] hover:text-[#f6dc8a] transition-colors cursor-pointer" aria-label="Scroll to enter the world">
             <span className="text-[10px] uppercase tracking-[0.4em]">Scroll</span>
             <span className="animate-bounce text-lg">↓</span>
           </button>
         </Reveal>
       </div>
     </header>
-  );
-
-  // NOTE: the play section is ALWAYS mounted (even when hidden) so the live
-  // WebGL canvas and network session are never torn down by navigation.
-  const playSection = (
-    <section id="play" className="py-12 px-4 max-w-7xl mx-auto">
-      <div className="panel p-4 sm:p-6 mb-6">
-        <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-[#e3b94f]/25 mb-4">
-          <div className="flex items-center gap-3">
-            <span className="p-2 rounded-lg bg-[#e3b94f]/20 text-[#f6dc8a] text-xl">⚔️</span>
-            <div>
-              <h3 className="text-lg sm:text-xl font-bold text-[#f6dc8a] tracking-wide flex items-center gap-2 flex-wrap">
-                <span>PLAY AETHERFALL NOW</span>
-                <span className="text-xs px-2 py-0.5 rounded-full bg-emerald-950 text-emerald-400 border border-emerald-600/40">LIVE GAME v{GAME_VERSION}</span>
-                <RealmStatusPill compact />
-              </h3>
-              <p className="text-xs text-[#b7a888]">The genuine, full-featured Aetherfall MMORPG running directly in your browser. Complete 3D world, quests, combat, audio, and cloud saves.</p>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              onClick={onToggleFullscreen}
-              className="px-3.5 py-1.5 rounded-lg bg-[#241c14] border border-[#e3b94f]/40 hover:border-[#f6dc8a] text-xs font-medium text-[#f6dc8a] transition-all cursor-pointer flex items-center gap-1.5"
-              title="Toggle Fullscreen Canvas"
-            >
-              <span>{isFullscreen ? '🗗' : '⛶'}</span> {isFullscreen ? 'Exit Fullscreen' : 'Fullscreen Mode'}
-            </button>
-            <button
-              onClick={() => {
-                const muted = !audio.muted;
-                audio.setMuted(muted);
-                toast(muted ? 'Audio Muted' : 'Audio Enabled', 'info');
-                emitUI();
-              }}
-              className="px-3 py-1.5 rounded-lg bg-[#241c14] border border-[#e3b94f]/40 hover:border-[#f6dc8a] text-xs font-medium transition-all cursor-pointer flex items-center gap-1.5"
-            >
-              <span>{audio.muted ? '🔇' : '🔊'}</span> {audio.muted ? 'Unmute' : 'Mute'}
-            </button>
-            <button
-              onClick={handleExportSave}
-              className="px-3 py-1.5 rounded-lg bg-[#241c14] border border-[#e3b94f]/40 hover:border-[#f6dc8a] text-xs font-medium transition-all cursor-pointer flex items-center gap-1.5"
-              title="Export offline save file as JSON"
-            >
-              <span>💾</span> Export Save
-            </button>
-            <label className="px-3 py-1.5 rounded-lg bg-[#241c14] border border-[#e3b94f]/40 hover:border-[#f6dc8a] text-xs font-medium transition-all cursor-pointer flex items-center gap-1.5">
-              <span>📥</span> Import Save
-              <input
-                type="file"
-                accept=".json"
-                style={{ display: 'none' }}
-                onChange={(e) => {
-                  const file = e.target.files?.[0];
-                  if (!file) return;
-                  const reader = new FileReader();
-                  reader.onload = (ev) => {
-                    const text = ev.target?.result as string;
-                    if (importSaveJSON(text, 'auto')) {
-                      toast('Save imported successfully!', 'unlock');
-                    }
-                  };
-                  reader.readAsText(file);
-                }}
-              />
-            </label>
-            <button
-              onClick={() => { S.ui.settings = true; emitUI(); }}
-              className="px-3 py-1.5 rounded-lg bg-[#241c14] border border-[#e3b94f]/40 hover:border-[#f6dc8a] text-xs font-medium transition-all cursor-pointer flex items-center gap-1.5"
-            >
-              <span>⚙️</span> Settings
-            </button>
-          </div>
-        </div>
-
-        <div
-          id="web-game-stage"
-          className={`relative rounded-xl overflow-hidden border border-[#e3b94f]/30 bg-black ${isFullscreen ? 'fixed inset-0 z-50 rounded-none border-none w-screen h-screen' : 'w-full h-[640px] max-h-[80vh]'}`}
-        >
-          {children}
-          {isFullscreen && (
-            <button
-              onClick={onToggleFullscreen}
-              className="absolute top-4 right-4 z-40 px-3.5 py-2 rounded-lg bg-[#14100c]/90 border border-[#e3b94f]/50 hover:border-[#f6dc8a] text-xs font-bold text-[#f6dc8a] shadow-xl hover:scale-105 transition-all cursor-pointer flex items-center gap-1.5"
-            >
-              <span>🗗</span> Exit Fullscreen
-            </button>
-          )}
-        </div>
-
-        <div className="mt-4 flex flex-wrap items-center justify-between text-xs text-[#b7a888] gap-3">
-          <div className="flex items-center gap-2">
-            <span className="inline-block w-2 h-2 rounded-full bg-[#7fd38a] animate-pulse" />
-            <span>Click into the window to lock controls (WASD move, Left Click attack, Right Click block, Space jump/glide). Press <kbd className="kbd text-[10px]">Esc</kbd> to unlock cursor or open Pause menu.</span>
-          </div>
-          <div>
-            <span>Online progress saves to the cloud automatically · Offline campaign via </span>
-            <button onClick={() => handleDownload('Aetherfall-v1.0.exe')} className="text-[#f6dc8a] underline hover:text-white cursor-pointer font-bold">Aetherfall.exe</button>
-          </div>
-        </div>
-      </div>
-    </section>
   );
 
   const featuresSection = (
@@ -1457,14 +1346,57 @@ export function Website({
     </section>
   );
 
+  // Homepage promotional gateway to the dedicated /play experience.
+  // Uses original key art as pure atmosphere — not presented as screenshots.
+  const enterWorldSection = (
+    <section id="enter-world" className="relative py-28 sm:py-36 px-4 overflow-hidden">
+      <img
+        src="art/vista.jpg"
+        alt="Original Aetherfall key art: floating isles beneath a broken sky"
+        loading="lazy"
+        className="absolute inset-0 w-full h-full object-cover opacity-45"
+      />
+      <div className="absolute inset-0 bg-gradient-to-b from-[#07060a] via-[#07060a]/55 to-[#07060a]" />
+      <div className="cine-vignette" />
+      <Embers count={6} />
+      <div className="relative z-10 max-w-3xl mx-auto text-center">
+        <Reveal><div className="eyebrow-cine mb-5">Begin Your Legend</div></Reveal>
+        <Reveal delay={1}>
+          <h2 className="display-serif text-3xl sm:text-5xl font-bold text-[#efe6cf] tracking-wide mb-5">
+            Enter the World of Aetherfall
+          </h2>
+        </Reveal>
+        <Reveal delay={2}>
+          <p className="max-w-xl mx-auto text-[#d4c7a8] text-base sm:text-lg leading-relaxed mb-9">
+            The full MMORPG runs right here in your browser — the complete 3D world, five-element combat,
+            quests, companions and cloud saves. Free. Nothing to install.
+          </p>
+        </Reveal>
+        <Reveal delay={3}>
+          <button onClick={playNow} className="btn-gold px-10 py-4 text-lg sm:text-xl inline-flex items-center gap-3">
+            <span>⚔️</span> Play Now
+          </button>
+        </Reveal>
+        <Reveal delay={4}>
+          <div className="mt-6 text-[11px] uppercase tracking-[0.25em] text-[#b7a888]">
+            Offline campaign · Global Realm · Web + Windows cross-play
+          </div>
+        </Reveal>
+        <Reveal delay={4}>
+          <div className="mt-3 text-[10px] text-[#8a7f63] italic">Original key art — the world itself is rendered in-engine</div>
+        </Reveal>
+      </div>
+    </section>
+  );
+
   // --------------------------------------------------------------------------
   const homePage = (
     <>
       {heroSection}
       {manifestoSection}
       {worldTeaser}
+      {enterWorldSection}
       {newsTeaser}
-      {deploymentSection}
     </>
   );
 
@@ -1541,6 +1473,11 @@ export function Website({
         {/* Mobile nav panel */}
         {mobileNav && (
           <div className="xl:hidden mt-2 mx-4 rounded-2xl bg-[#0b0810]/98 border border-[#e3b94f]/25 shadow-2xl overflow-hidden backdrop-blur-xl">
+            <div className="p-3 pb-0">
+              <button onClick={playNow} className="btn-gold w-full px-4 py-3 text-sm flex items-center justify-center gap-2">
+                <span>⚔️</span> Play Aetherfall
+              </button>
+            </div>
             <div className="grid grid-cols-2 gap-1 p-3">
               {NAV.map((n) => (
                 <button
@@ -1566,13 +1503,11 @@ export function Website({
       {page === 'media' && mediaPage}
       {page === 'community' && <div className="pt-16">{communityPage}</div>}
       {page === 'news' && <div className="pt-16">{changelogSection}</div>}
-      {page === 'support' && <div className="pt-16">{supportPage}</div>}
+      {page === 'support' && <div className="pt-16">{supportPage}{deploymentSection}</div>}
       {page === 'account' && <div className="pt-16">{accountPage}</div>}
 
-      {/* Play viewport stays mounted across all pages (hidden when not Home) */}
-      <div style={{ display: page === 'home' ? 'block' : 'none' }}>
-        {playSection}
-      </div>
+      {/* The game is NOT embedded here — it lives on the dedicated /play page
+          and only mounts when the player chooses to enter the world. */}
 
       {/* ================= FOOTER ================= */}
       <footer className="relative pt-16 pb-10 px-4 bg-[#050407] text-xs text-[#b7a888] overflow-hidden">
