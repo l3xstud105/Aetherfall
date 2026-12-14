@@ -1,0 +1,3 @@
+# Cloudflare Pages SPA fallback: serve the single-file app for client-side
+# routes like /play so direct navigation and refresh never 404.
+/*    /index.html   200
