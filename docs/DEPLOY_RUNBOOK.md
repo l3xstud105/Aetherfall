@@ -41,6 +41,22 @@ Notes:
 > old default Node — is addressed by the two changes above. If the build still fails after applying
 > these settings, paste the Cloudflare build log error and I'll fix the specific cause.
 
+## Cloudflare Workers — actual website deployment (aetherfall.lexieous.workers.dev)
+
+The live website deploys via **Cloudflare Workers Builds** (`npx wrangler deploy` driven from the
+dashboard GitHub integration), NOT Pages. Wrangler auto-detects Vite, builds with
+`npm run build:web`, and generates `wrangler.jsonc` with:
+
+```json
+"assets": { "not_found_handling": "single-page-application" }
+```
+
+That setting is what serves `index.html` for client-side routes like `/play` on refresh/direct
+navigation — **no `_redirects` file is needed on Workers, and one must NOT be added**: Workers
+rejects a catch-all `/* → /index.html` rule as an infinite loop (API error code 100324) because
+`/index.html` is itself a static asset. (That rule is a Pages-only convention; we removed it.)
+GitHub Pages SPA fallback is handled separately by `dist/404.html` (emitted by `build_web.sh`).
+
 ---
 
 ## What one process serves (verified)
